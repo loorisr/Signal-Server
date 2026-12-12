@@ -215,58 +215,73 @@ namespace {
     }
 }
 
-/*
- * Acute Angle from Rx point to an obstacle of height (opp) and
- * distance (adj)
- */
-// Return the acute angle from a receiver point to an obstacle.
-static float incidenceAngle(float opp, float adj)
+/* Knife-edge diffraction loss (dB) of the TX-RX profile
+ * elev[2 .. np+2] (spacing elev[1] m, heights AMSL), by the Bullington
+ * method of ITU-R P.526-15 section 4.5.1: the terrain is replaced by one
+ * equivalent knife edge, on a 4/3 earth.  tx_h / rx_h: antenna heights
+ * above ground (m).
+ *
+ * This replaces an ad-hoc formula that added 3 dB to every line-of-sight
+ * pixel and divided an angle in degrees by a wavelength. */
+float ked(float freq_mhz, float tx_h, float rx_h, int np)
 {
-	return atan2(opp, adj) * RAD2DEG;
+	if (np < 2 || elev[1] <= 0.0f)
+		return 0.0f;
+
+	const double ce = 1.0 / (FOUR_THIRDS * EARTHRADIUS / 1000.0);	/* 1/km */
+	const double lambda = 299.792458 / freq_mhz;			/* m */
+	const double xi = elev[1] / 1000.0;				/* km */
+	const double d = np * xi;					/* km */
+	const double hts = elev[2] + tx_h;
+	const double hrs = elev[np + 2] + rx_h;
+
+	/* Highest slope from the TX, and slope of the TX-RX line (m/km). */
+	double stim = -1e30;
+	for (int i = 1; i < np; i++) {
+		const double di = i * xi;
+		const double hi = elev[i + 2] + 500.0 * ce * di * (d - di);
+		stim = std::max(stim, (hi - hts) / di);
+	}
+	const double str = (hrs - hts) / d;
+
+	double nu;
+	if (stim < str) {
+		/* Line of sight: highest diffraction parameter of the profile. */
+		nu = -1e30;
+		for (int i = 1; i < np; i++) {
+			const double di = i * xi;
+			const double hi = elev[i + 2] + 500.0 * ce * di * (d - di);
+			const double clr = hi - (hts * (d - di) + hrs * di) / d;
+			nu = std::max(nu, clr * sqrt(0.002 * d / (lambda * di * (d - di))));
+		}
+	} else {
+		/* Transhorizon: equivalent edge where the TX and RX slopes meet. */
+		double srim = -1e30;
+		for (int i = 1; i < np; i++) {
+			const double di = i * xi;
+			const double hi = elev[i + 2] + 500.0 * ce * di * (d - di);
+			srim = std::max(srim, (hi - hrs) / (d - di));
+		}
+		const double db = (hrs - hts + srim * d) / (stim + srim);
+		nu = (hts + stim * db - (hts * (d - db) + hrs * db) / d)
+		     * sqrt(0.002 * d / (lambda * db * (d - db)));
+	}
+
+	/* Knife-edge loss J(nu), ITU-R P.526 eq. (31), zero below nu = -0.78 */
+	const double luc = (nu > -0.78)
+		? 6.9 + 20.0 * log10(sqrt((nu - 0.1) * (nu - 0.1) + 1.0) + nu - 0.1)
+		: 0.0;
+
+	/* Bullington correction for the path length */
+	return (float)(luc + (1.0 - exp(-luc / 6.0)) * (10.0 + 0.02 * d));
 }
 
-/*
- * Knife edge diffraction:
- * This is based upon a recognised formula like Huygens, but trades
- * thoroughness for increased speed which adds a proportional diffraction
- * effect to obstacles.
- */
-// Estimate knife-edge diffraction loss from the terrain profile.
-static float ked(float freq, float rxh, float dm)
+/* -ked is for the empirical / free-space models: the ITM family already
+ * models diffraction, and LOS has no loss. */
+bool ked_applies(PropModel model)
 {
-	float obh, obd, rxobaoi = 0, d;
-
-	obh = 0;		// Obstacle height
-	obd = 0;		// Obstacle distance
-
-	// walk along path
-	for (int n = 2; n < (dm / elev[1]); n++) {
-
-		d = (n - 2) * elev[1];	// no of points * delta = km
-
-		//Find dip(s)
-		if (elev[n] < obh) {
-
-			// Angle from Rx point to obstacle
-			rxobaoi = incidenceAngle((obh - (elev[n] + rxh)), d - obd);
-		} else {
-			// Line of sight or higher
-			rxobaoi = 0;
-		}
-
-		//note the highest point
-		if (elev[n] > obh) {
-			obh = elev[n];
-			obd = d;
-		}
-
-	}
-
-	if (rxobaoi >= 0) {
-		return (rxobaoi / (300 / freq))+3;	// Diffraction angle divided by wavelength (m)
-	} else {
-		return 1;
-	}
+	return knifeedge && model != ITM_P2P && model != ITM_LR && model != LOS &&
+	       model != ITWOM_3 && model != ITM_NTIA;
 }
 
 // Mark line-of-sight points along the source-to-destination path.
@@ -676,9 +691,9 @@ void PlotPropPath(
 				                   distance, mode, errnum);
 			}
 
-			if (knifeedge && prop_model > 1) {
-				diffloss = ked(LR.frq_mhz, destination.alt, distance);
-				loss += diffloss;	
+			if (ked_applies(prop_model)) {
+				diffloss = ked(LR.frq_mhz, source.alt, destination.alt, y);
+				loss += diffloss;
 			}
 			//Key stage. Link dB for p2p is returned as 'loss'.
 

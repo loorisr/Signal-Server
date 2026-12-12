@@ -589,6 +589,8 @@ void PathReport(struct site source, struct site destination, const char *name,
 			                   source.alt + path.elevation[0] - path.elevation[y],
 			                   elev[1] * elev[0],
 			                   mode, errnum);
+			if (ked_applies(propmodel))
+				loss += ked(LR.frq_mhz, source.alt, destination.alt, y);
 
 			if (block)
 				elevation =

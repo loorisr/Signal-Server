@@ -57,6 +57,11 @@ void PlotPropagationRadius(struct site source);
 // Check whether the direct path between two sites is blocked.
 void PlotPath(struct site source, struct site destination);
 
+// -ked: Bullington knife-edge loss (ITU-R P.526) of the profile elev[2..np+2]
+float ked(float freq_mhz, float tx_h, float rx_h, int np);
+// Whether -ked applies to this model (not to the ITM family nor LOS).
+bool ked_applies(PropModel model);
+
 // Compute propagation loss for the selected model and path geometry.
 // tx_alt, rx_alt: antenna heights above their own ground (ITM models).
 // tx_eff_alt: TX antenna height above the RX ground (empirical models).

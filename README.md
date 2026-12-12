@@ -126,7 +126,7 @@ Output:
           5: SUI, 6: COST-Hata, 7: FSPL, 8: ITWOM, 9: Ericsson,
           10: Plane earth, 11: Egli VHF/UHF, 12: Soil, 13: NTIA ITM
      -pe Propagation model mode: 1=Urban,2=Suburban,3=Rural
-     -ked Knife edge diffraction (Already on for ITM)
+     -ked Add a terrain diffraction loss (ITU-R P.526 Bullington knife edge) to the empirical models (-pm 3-7, 9-12); ignored for ITM, LOS, ITWOM and NTIA ITM, which already model diffraction
      -geotiff Output a geotiff file
 Antenna:
      -ant (antenna pattern file basename+path for .az and/or .el files; default: the -o basename)

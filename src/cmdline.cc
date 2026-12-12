@@ -85,7 +85,7 @@ void parse_cmdline(int argc, char *argv[])
         spdlog::info("          5: SUI, 6: COST-Hata, 7: FSPL, 8: ITWOM, 9: Ericsson,");
         spdlog::info("          10: Plane earth, 11: Egli VHF/UHF, 12: Soil, 13: NTIA ITM");
         spdlog::info("     -pe Propagation model mode: 1=Urban,2=Suburban,3=Rural");
-        spdlog::info("     -ked Knife edge diffraction (Already on for ITM)");
+        spdlog::info("     -ked Add a terrain diffraction loss (ITU-R P.526 Bullington knife edge) to the empirical models (-pm 3-7, 9-12)");
         spdlog::info("     -geotiff Output a geotiff file");
         spdlog::info("Antenna:");
         spdlog::info("     -ant (antenna pattern file basename+path for .az and .el files)");
@@ -643,6 +643,9 @@ void parse_cmdline(int argc, char *argv[])
         spdlog::error("Number of worker threads must be >= 1");
         exit(EINVAL);
     }
+
+    if (knifeedge && !ked_applies(prop_model))
+        spdlog::warn("-ked is ignored with -pm {}: this model already includes diffraction", (int)prop_model);
 
     if (!ppa && !geotiff)
         spdlog::warn("-geotiff not given: the coverage is computed but no image is written");

@@ -15,8 +15,9 @@ Plusieurs corrections changent les cartes produites. Elles cassent donc l'identi
 > | 3 | Hauteurs des modèles empiriques | ✅ corrigé |
 > | 4 | `-pe`, modes Ericsson, COST231 mode 2 | ✅ corrigé (coefficients Ericsson « rural » de la littérature à revérifier) |
 > | 5 | SUI `log10(f/2000)` | ✅ corrigé |
+> | 6 | `-ked` | ✅ corrigé (Bullington ITU-R P.526, modèles empiriques uniquement) |
 > | 20 | `Distance()` en float | ✅ corrigé (haversine en double) |
-> | 6 à 19 | | ⏳ à faire |
+> | 7 à 19 | | ⏳ à faire |
 >
 > Essais sur la carte de test à 100 km (GLO-90, 43.40 N 6.30 E) :
 > - la nouvelle carte exacte diffère de l'ancienne de plus de 3 dB sur environ 24 % des pixels (points 1 et 2), puis sur 3,7 % de plus avec la correction de `Distance()` ;
@@ -145,7 +146,7 @@ Xf = 6.0 * log10(f / 2.0);      // f en MHz → devrait être f / 2000
 
 À 3,5 GHz, on obtient `Xf = 19,4 dB` au lieu de 1,46 dB, soit **+18 dB**. `Xh` utilise en plus la hauteur RX AMSL (point 3). Le modèle n'est valable qu'au-dessus de 1900 MHz, mais la validation n'impose que 150 MHz.
 
-### 6. `-ked` (diffraction en lame de couteau)
+### 6. `-ked` (diffraction en lame de couteau) — **corrigé**
 
 `src/models/los.cc:672`, `src/models/los.cc:235-270`
 
@@ -153,6 +154,22 @@ Xf = 6.0 * log10(f / 2.0);      // f en MHz → devrait être f / 2000
 - `ked()` renvoie `rxobaoi / (300/freq) + 3`. Quand `rxobaoi == 0` (visibilité directe), elle renvoie donc **+3 dB**, sur tous les pixels dégagés. Les unités n'ont pas de sens (des degrés divisés par une longueur d'onde), `obh` part de 0 au lieu de l'altitude du TX, et la courbure de la Terre est ignorée.
 
 **Correction** : limiter `-ked` aux modèles empiriques et le remplacer par une méthode documentée (Deygout ou Bullington, ITU-R P.526), ou bien le retirer.
+
+**Fait (12/12/2026)** :
+- `ked()` applique maintenant la méthode de Bullington de l'ITU-R P.526-15 §4.5.1 : une arête équivalente, Terre à 4/3, J(ν) et correction de longueur ;
+- elle porte sur le même profil que le modèle, y compris en PPA, où `-ked` était auparavant ignoré ;
+- elle ne s'applique qu'aux modèles empiriques et à FSPL : avec `-pm 1, 2, 8, 13`, `-ked` est ignoré avec un avertissement.
+
+Essais (450 MHz, TX à 30 m, RX à 1,5 m) :
+
+| Lien | FSPL + `-ked` | ITM |
+|---|---|---|
+| Dégagé | 0 dB ajouté | identique à FSPL |
+| Obstrué | 141 dB | 146 dB |
+| Obstrué | 146 dB | 144 dB |
+| Obstrué | 160 dB | 181 dB |
+
+Coût sur une carte à 100 km avec `-pm 7` : 0,9 s au lieu de 0,18 s (un parcours du profil par pixel).
 
 ### 7. Les trois implémentations ITM ne sont pas comparables
 

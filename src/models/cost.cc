@@ -46,8 +46,10 @@ http://morse.colorado.edu/~tlen5510/text/classwebch3.html
 	}
 	if (mode == 2) {
 		C = 0;		// Medium city (average)
-		lRxH = log10(1.54 * RxH);
-		C_H = 8.29 * (lRxH * lRxH) - 1.1;
+		/* Small/medium city mobile antenna correction.  This used the large
+		   city formula for f <= 200 MHz (8.29 (log 1.54 hM)^2 - 1.1), which
+		   does not apply to the 1500-2000 MHz range of COST231. */
+		C_H = (1.1 * log10(f) - 0.7) * RxH - (1.56 * log10(f) - 0.8);
 	}
 	if (mode == 3) {
 		C = -3;		// Small city (Optimistic)

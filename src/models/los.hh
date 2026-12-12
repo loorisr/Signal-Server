@@ -58,6 +58,8 @@ void PlotPropagationRadius(struct site source);
 void PlotPath(struct site source, struct site destination);
 
 // Compute propagation loss for the selected model and path geometry.
-float computeLoss(PropModel model, float tx_alt, float rx_alt, float rx_terrain_alt, float dm, PropagationMode &mode, int &errnum);
+// tx_alt, rx_alt: antenna heights above their own ground (ITM models).
+// tx_eff_alt: TX antenna height above the RX ground (empirical models).
+float computeLoss(PropModel model, float tx_alt, float rx_alt, float tx_eff_alt, float dm, PropagationMode &mode, int &errnum);
 
 #endif /* _LOS_HH_ */

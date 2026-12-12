@@ -58,7 +58,8 @@ float SUIpathLoss(float f, float TxH, float RxH, float d, int mode)
 
         //Correction factors for > 2GHz
 	if(f>2000){
-		Xf=6.0 * log10(f / 2.0);
+		/* f is in MHz: the reference is 2000 MHz (f / 2.0 added ~18 dB at 3.5 GHz) */
+		Xf=6.0 * log10(f / 2000.0);
 		Xh=XhCF * log10(RxH / 2.0);
 	}
         return A + (10 * y) * (log10(d / d0)) + Xf + Xh + s;

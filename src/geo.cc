@@ -20,15 +20,21 @@ float LonDiff(float lon1, float lon2)
 // Compute great-circle distance between two sites.
 float Distance(struct site site1, struct site site2)
 {
-    float lat1 = site1.lat * DEG2RAD;
-    float lon1 = site1.lon * DEG2RAD;
-    float lat2 = site2.lat * DEG2RAD;
-    float lon2 = site2.lon * DEG2RAD;
+    /* Haversine formula in double.  The former acos(dot product) in float
+     * lost all precision for short paths: the dot product rounds to 1.0
+     * below ~2 km (distance 0), and the distance was quantized beyond
+     * (~2.5 % at 10 km, ~25 m at 100 km). */
+    const double lat1 = site1.lat * (M_PI / 180.0);
+    const double lat2 = site2.lat * (M_PI / 180.0);
+    const double dlat = lat2 - lat1;
+    const double dlon = (site2.lon - site1.lon) * (M_PI / 180.0);
 
-    float dot = sin(lat1) * sin(lat2) + cos(lat1) * cos(lat2) * cos(lon1 - lon2);
-    dot = std::clamp(dot, -1.0f, 1.0f);  /* guard against floating-point overshoot */
+    const double s_lat = sin(0.5 * dlat);
+    const double s_lon = sin(0.5 * dlon);
+    double h = s_lat * s_lat + cos(lat1) * cos(lat2) * s_lon * s_lon;
+    h = std::clamp(h, 0.0, 1.0);  /* guard against floating-point overshoot */
 
-    return EARTHRADIUS * acos(dot);
+    return (float)(2.0 * (double)EARTHRADIUS * asin(sqrt(h)));
 }
 
 // Compute the forward azimuth from the source site to the destination site.
@@ -218,15 +224,21 @@ void ReadPath(struct site source, struct site destination, bool with_elevation)
     dx          = ppd * RAD2DEG * (lon1 - destination.lon * DEG2RAD);
     dy          = ppd * RAD2DEG * (lat1 - destination.lat * DEG2RAD);
     path_length = sqrt((dx * dx) + (dy * dy));
-    m_per_sample = total_distance / path_length;
 
-    /* +2: one extra for the destination point written after the loop, one for safety */
-    int needed = (int)ceil(path_length) + 2;
+    /* Uniform profile that ends exactly on the destination: n steps of
+     * total_distance / n, with n = the path length in grid pixels rounded
+     * up.  (The step used to be total / path_length, so the destination was
+     * appended after the last uniform sample at an irregular, possibly zero,
+     * spacing, and an ITM profile could never end on it.) */
+    const int n_steps = (total_distance > 0.0f) ? std::max(1, (int)ceil(path_length)) : 0;
+    m_per_sample = (n_steps > 0) ? total_distance / n_steps : 0.0f;
+
+    /* n_steps + 1 samples; elev needs path.length + 2 slots (0..path.length+1) */
+    int needed = n_steps + 1;
     if (needed > path_allocated) {
         free_path();
         alloc_path(needed);
     }
-    /* elev needs path.length + 2 slots (indices 0..path.length+1) */
     if (needed + 2 > elev_allocated) {
         delete [] elev;
         elev = new float[needed + 2];
@@ -239,24 +251,23 @@ void ReadPath(struct site source, struct site destination, bool with_elevation)
     const float cos_az   = cos(azimuth);
     const float sin_az   = sin(azimuth);
 
-    int c = 0;
-    if (total_distance != 0.0) {
-        for (distance = 0.0; distance <= total_distance; c++, distance = m_per_sample * c) {
-            beta = distance / EARTHRADIUS;
-            const float cos_beta  = cos(beta);
-            const float sin_beta  = sin(beta);
-            const float sin_lat2  = std::clamp(sin_lat1 * cos_beta + cos_az * sin_beta * cos_lat1, -1.0f, 1.0f);
-            lat2 = asin(sin_lat2) * RAD2DEG;
-            lon2 = (lon1 + atan2(sin_az * sin_beta * cos_lat1, cos_beta - sin_lat1 * sin_lat2)) * RAD2DEG;
+    int c;
+    for (c = 0; c < n_steps; c++) {
+        distance = m_per_sample * c;
+        beta = distance / EARTHRADIUS;
+        const float cos_beta  = cos(beta);
+        const float sin_beta  = sin(beta);
+        const float sin_lat2  = std::clamp(sin_lat1 * cos_beta + cos_az * sin_beta * cos_lat1, -1.0f, 1.0f);
+        lat2 = asin(sin_lat2) * RAD2DEG;
+        lon2 = (lon1 + atan2(sin_az * sin_beta * cos_lat1, cos_beta - sin_lat1 * sin_lat2)) * RAD2DEG;
 
-            path.lat[c]       = lat2;
-            path.lon[c]       = lon2;
-            path.elevation[c] = with_elevation ? GetElevation({lat2, lon2, 0.0}) : 0.0f;
-            path.distance[c]  = distance;
-        }
+        path.lat[c]       = lat2;
+        path.lon[c]       = lon2;
+        path.elevation[c] = with_elevation ? GetElevation({lat2, lon2, 0.0}) : 0.0f;
+        path.distance[c]  = distance;
     }
 
-    /* Make sure exact destination point is recorded at path.length-1 */
+    /* Last sample: the exact destination point, one step after the previous one */
     path.lat[c]       = destination.lat;
     path.lon[c]       = destination.lon;
     path.elevation[c] = with_elevation ? GetElevation(destination) : 0.0f;
@@ -552,7 +563,9 @@ void alloc_dem(int min_lat, int min_lon, int tiles_lat, int tiles_lon)
 
     dem_min_lat   = min_lat;
     dem_min_lon   = min_lon;
-    dem_height_px = tiles_lat * ppd;
+    /* +1: the northernmost tile's first row lies exactly on its north edge
+     * (pixel-is-point), one row above tiles_lat * ppd - 1. */
+    dem_height_px = tiles_lat * ppd + 1;
     dem_width_px  = tiles_lon * ppd;
 
     dem_data   = new float         *[dem_height_px];

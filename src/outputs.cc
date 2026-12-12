@@ -513,7 +513,15 @@ void PathReport(struct site source, struct site destination, const char *name,
 
 		azimuth = rint(Azimuth(source, destination));
 
-		for (y = 2; y < (path.length - 1); y++) {	/* path.length-1 avoids LR error */
+		/* Distance between elevation samples (meters): uniform, and the last
+		   sample is the exact receiver point (see ReadPath). */
+		elev[1] = (path.length > 1) ? path.distance[1] - path.distance[0] : 0.0f;
+
+		/* y runs up to the receiver itself (path.length - 1): the reported
+		   loss is the one of the full TX-RX profile.  It used to stop at
+		   path.length - 2 with a profile ending on sample y - 1, i.e. 1 to 2
+		   samples before the receiver. */
+		for (y = 2; y < path.length; y++) {
 			distance = path.distance[y];
 
 			source_alt = FOUR_THIRDS_EARTH + source.alt + path.elevation[0];
@@ -572,17 +580,13 @@ void PathReport(struct site source, struct site destination, const char *name,
 			   shortest distance terrain can play a role in
 			   path loss. */
 
-			elev[0] = y - 1;	/* (number of points - 1) */
-
-			/* Distance between elevation samples (meters) */
-
-			elev[1] = path.distance[y] - path.distance[y - 1];
+			elev[0] = y;	/* (number of points - 1): profile = samples 0..y */
 
 			/* computeLoss() expects the distance in meters (it converts
 			   to km itself); passing km made the empirical models
 			   (Hata, COST, FSPL...) see a path 1000 times too short. */
 			loss = computeLoss(propmodel, source.alt, destination.alt,
-			                   path.elevation[y] + destination.alt,
+			                   source.alt + path.elevation[0] - path.elevation[y],
 			                   elev[1] * elev[0],
 			                   mode, errnum);
 

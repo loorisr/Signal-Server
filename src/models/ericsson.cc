@@ -7,8 +7,10 @@ float EricssonpathLoss(float f, float TxH, float RxH, float d, int mode)
 	/*
 	   AKA Ericsson 9999 model
 	 */
-	// Urban 
-	float a0 = 36.2, a1 = 30.2, a2 = -12, a3 = 0.1;
+	/* mode: 1 = urban (default), 2 = suburban, 3 = rural, as documented for
+	   -pe.  Mode 1 used to select the rural coefficients and 3 the urban
+	   ones. */
+	float a0 = 36.2, a1 = 30.2, a2 = -12, a3 = 0.1;	// Urban
 
 /*	if (f < 150 || f > 1900) {
 		fprintf
@@ -20,7 +22,7 @@ float EricssonpathLoss(float f, float TxH, float RxH, float d, int mode)
 		a0 = 43.2;
 		a1 = 68.93;
 	}
-	if (mode == 1) {	// Rural
+	if (mode == 3) {	// Rural
 		a0 = 45.95;
 		a1 = 100.6;
 	}

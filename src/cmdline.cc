@@ -75,7 +75,7 @@ void parse_cmdline(int argc, char *argv[])
         spdlog::info("     -number_threads Number of worker threads to divide the plot rectangle into (default = CPU core numbers)");
         spdlog::info("     -hd Use HD mode (1'=30m), (optional, default 3'=90m)");
         spdlog::info("     -dh Delta-H method for ITM: N points for calculate_delta_h_adjustable (0=direct pfl). Default: itm legacy code");
-        spdlog::info("     -fast [N] Faster, approximate ITM (ITM only): fast horizon search, and delta-h recomputed every N points after the first N points from TX on each radial (linear interpolation in between). Default N=50 (recommended: 99.96 % of pixels within 3 dB of the exact mode on a 100 km map; larger N is not faster). -fast 1: fast horizons only (quasi-exact). Without -fast, the result is identical to the original code.");
+        spdlog::info("     -fast [N] Faster, approximate ITM (ITM only): fast horizon search, and delta-h recomputed every N points after the first N points from TX on each radial (linear interpolation in between). Default N=50 (recommended: 99.96 % of pixels within 3 dB of the exact mode on a 100 km map; larger N is not faster). -fast 1: fast horizons only (quasi-exact). Without -fast, the full ITM computation is run.");
         spdlog::info("Output:");
         spdlog::info("     -o basename (Output file basename - required, min 5 chars)");
         spdlog::info("     -dbm Plot Rxd signal power (in dBm)instead of field strength (in dBuV/m)");
@@ -616,6 +616,12 @@ void parse_cmdline(int argc, char *argv[])
 
     if (contour_threshold < -200 || contour_threshold > 240) {
         spdlog::error("Receiver threshold out of range (-200 / +240)");
+        exit(EINVAL);
+    }
+    /* The empirical models return 0 dB (Hata) or silently use another
+     * environment for any other value. */
+    if (pmenv < 1 || pmenv > 3) {
+        spdlog::error("Propagation model environment (-pe) out of range (1 to 3)");
         exit(EINVAL);
     }
     if (prop_model > 2 && prop_model < 7 && LR.frq_mhz < 150) {

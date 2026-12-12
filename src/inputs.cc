@@ -463,8 +463,13 @@ int LoadCopernicus(int tile_lat, int tile_lon)
 
     float tile_min_el = 32768, tile_max_el = -32768;
 
+    /* Copernicus tiles are pixel-is-point: row 0 is centred on the north
+     * edge (tile_lat + 1) and row r on tile_lat + 1 - r/ppd, i.e. grid row
+     * gx_base + ppd - r.  The tile fills rows gx_base+1 .. gx_base+ppd; row
+     * gx_base (exactly tile_lat) is row 0 of the tile to the south.
+     * (Using ppd - 1 - r shifted the whole terrain one pixel south.) */
     for (int r = 0; r < ppd; r++) {
-        int gx = gx_base + (ppd - 1 - r);
+        int gx = gx_base + (ppd - r);
         std::fill(dem_signal[gx] + gy_base, dem_signal[gx] + gy_base + ppd, SIGNAL_NODATA);
         for (int c = 0; c < ppd; c++) {
             float val = buf[r * ppd + c];
@@ -511,9 +516,10 @@ int LoadTopoData(bbox region)
 
     // Get the nearest whole number lat/lons based on coords.
     // find_dem_xy() rounds to the nearest pixel centre, so a point less than
-    // half a pixel south/west of a whole degree (e.g. a TX at exactly 6.0000 E
-    // with the RX to the west) reads the first pixel of the next tile.  Widen
-    // the region by one pixel so that tile is always loaded.
+    // half a pixel from a whole degree reads a pixel of the neighbouring tile
+    // (the first row of the tile to the south, or the first column of the
+    // tile to the east).  Widen the region by one pixel on every side so that
+    // tile is always loaded.
     const float margin = 1.0f / ppd;
     int r_min_lat = floor(region.lower_left.lat - margin);
     int r_max_lat = ceil(region.upper_right.lat + margin);

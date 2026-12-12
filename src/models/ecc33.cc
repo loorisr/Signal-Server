@@ -5,10 +5,8 @@
 float ECC33pathLoss(float f, float TxH, float RxH, float d, int mode)
 {
 
-	// Sanity check as this model operates within limited Txh/Rxh bounds
-	if(TxH-RxH<0){
-		RxH=RxH/(d*2);
-	}
+	/* TxH / RxH are heights above the receiver ground (see computeLoss): the
+	   former RxH/(d*2) work-around for an AMSL receiver height is gone. */
 
 /*	if (f < 700 || f > 3500) {
 		fprintf(stderr,"Error: ECC33 model frequency range 700-3500MHz\n");

@@ -36,7 +36,7 @@ ITM_ctx ITM_ctx_init(float tht_m, float eps_dielect, float sgm_conductivity,
 		     int pol, float conf, float rel);
 
 /* Per-ray data for the -fast mode.  The ITM profile of receiver point y is
- * the prefix elev[0..y+1] of the same array for the whole radial, so the
+ * the prefix elev[0..y+2] of the same array for the whole radial, so the
  * following can be built once per ray instead of once per pixel:
  *
  *   dtx[i]   : distance from TX of profile point i, accumulated exactly as

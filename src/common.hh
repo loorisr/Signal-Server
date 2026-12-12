@@ -143,7 +143,7 @@ extern float tercon;
 extern float terdic;
 
 /* Flat DEM arrays: dem_data[x][y], dem_signal[x][y]
- * x: 0 = global south edge, increases northward  (rows = ppd * tiles_lat)
+ * x: 0 = global south edge, increases northward  (rows = ppd * tiles_lat + 1)
  * y: 0 = global west  edge, increases eastward   (cols = ppd * tiles_lon)
  * Allocated by alloc_dem() after LoadTopoData knows the bounding box. */
 extern float         **dem_data;
@@ -152,7 +152,7 @@ extern int **dem_signal;
 extern int dem_min_lat;   /* southernmost tile_lat */
 extern int dem_min_lon;   /* westernmost  tile_lon */
 extern int dem_width_px;  /* tiles_lon * ppd */
-extern int dem_height_px; /* tiles_lat * ppd */
+extern int dem_height_px; /* tiles_lat * ppd + 1 (pixel-is-point north edge) */
 extern thread_local float *elev;
 extern thread_local int elev_allocated;
 extern thread_local struct path path;

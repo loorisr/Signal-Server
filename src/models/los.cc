@@ -326,12 +326,20 @@ void PlotLOSPath(struct site source, struct site destination)
 }
 
 // Select and run the configured propagation model for the current path.
-float computeLoss(PropModel model, float tx_alt, float rx_alt, float rx_terrain_alt,
+float computeLoss(PropModel model, float tx_alt, float rx_alt, float tx_eff_alt,
                    float dm, PropagationMode &mode, int &errnum)
 {
     if (debug) cnt_computeLoss++;
     float loss = 0.0;
     float dkm = dm / 1000.0;
+
+    /* Antenna heights for the empirical models: the base station effective
+     * height above the receiver ground, and the mobile height above its own
+     * ground.  The receiver height used to be its altitude AMSL (ground +
+     * antenna), which made the mobile-antenna corrections of Hata & co. tens
+     * of dB too optimistic on high ground.  Both are kept >= 1 m (log10). */
+    const float h_b = std::max(tx_eff_alt, 1.0f);
+    const float h_m = std::max(rx_alt, 1.0f);
 
     switch (model) {
     case ITM_LR:
@@ -352,16 +360,16 @@ float computeLoss(PropModel model, float tx_alt, float rx_alt, float rx_terrain_
         }
         break;
     case HATA:
-        loss = HATApathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm, pmenv);
+        loss = HATApathLoss(LR.frq_mhz, h_b, h_m, dkm, pmenv);
         break;
     case ECC33:
-        loss = ECC33pathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm, pmenv);
+        loss = ECC33pathLoss(LR.frq_mhz, h_b, h_m, dkm, pmenv);
         break;
     case SUI:
-        loss = SUIpathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm, pmenv);
+        loss = SUIpathLoss(LR.frq_mhz, h_b, h_m, dkm, pmenv);
         break;
     case COST231_HATA:
-        loss = COST231pathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm, pmenv);
+        loss = COST231pathLoss(LR.frq_mhz, h_b, h_m, dkm, pmenv);
         break;
     case ITU_R:
         loss = FSPLpathLoss(LR.frq_mhz, dkm, false);
@@ -373,13 +381,13 @@ float computeLoss(PropModel model, float tx_alt, float rx_alt, float rx_terrain_
                        loss, mode, errnum);
         break;
     case ERICSSON:
-        loss = EricssonpathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm, pmenv);
+        loss = EricssonpathLoss(LR.frq_mhz, h_b, h_m, dkm, pmenv);
         break;
     case PLANE_EARTH:
-        loss = PlaneEarthLoss(dkm, tx_alt, rx_terrain_alt);
+        loss = PlaneEarthLoss(dkm, h_b, h_m);
         break;
     case ELGI_V_U:
-        loss = EgliPathLoss(LR.frq_mhz, tx_alt, rx_terrain_alt, dkm);
+        loss = EgliPathLoss(LR.frq_mhz, h_b, h_m, dkm);
         break;
     case SOIL:
         loss = SoilPathLoss(LR.frq_mhz, dkm, LR.eps_dielect);
@@ -419,6 +427,8 @@ void PlotPropPath(
 	    field_strength = 0.0, dBm, diffloss;
 
 	ReadPath(source, destination);
+	if (path.length < 4)
+		return;		/* radius shorter than 3 DEM pixels: nothing to plot */
 
 	azimuth = rint(Azimuth(source, destination)); // for antenna pattern
 
@@ -432,8 +442,9 @@ void PlotPropPath(
 	elev[2] = path.elevation[0];
 	elev[path.length + 1] = path.elevation[path.length - 1];
 
-	/* The ITM profile for receiver point y is the prefix elev[2..y+1] of
-	 * this radial.  In -fast mode, per-ray data (horizon angle tables,
+	/* The ITM profile for receiver point y is the prefix elev[2..y+2] of
+	 * this radial, i.e. path samples 0..y: it ends on the pixel it is
+	 * written to.  (It used to end on sample y-1, one step short.)  In -fast mode, per-ray data (horizon angle tables,
 	 * prefix sums) is built once here instead of being recomputed for
 	 * every receiver point.  The exact mode does not use it. */
 	thread_local ITM_ray_ctx ray_ctx;
@@ -497,7 +508,7 @@ void PlotPropPath(
 				continue;
 			batch_px.push_back({yy, qx, qy});
 			dsel = path.distance[yy];
-			elev[0] = yy - 1;
+			elev[0] = yy;	/* profile = samples 0..yy */
 
 			if (fast_dh_stride > 1 && yy > fast_dh_stride) {
 				const bool start_new_segment = (!interp_segment_active || yy >= segment_end_y);
@@ -521,7 +532,7 @@ void PlotPropPath(
 					if (next_y > yy) {
 						/* Look ahead: only delta-h is needed at the next anchor. */
 						const float saved_elev0 = elev[0];
-						elev[0] = next_y - 1;
+						elev[0] = next_y;
 						segment_end_dh = ITM_delta_h_fast(itm_ctx, destination.alt, elev, &ray_ctx);
 						elev[0] = saved_elev0;
 						interp_segment_active = true;
@@ -606,11 +617,7 @@ void PlotPropPath(
 			   shortest distance terrain can play a role in
 			   path loss. */
 
-			elev[0] = y - 1;	/* (number of points - 1) */
-
-			if (path.elevation[y] < 1) {
-				path.elevation[y] = 1;
-			}
+			elev[0] = y;	/* (number of points - 1): profile = samples 0..y */
 
 			if (fast_batch) {
 				if (debug) cnt_computeLoss++;
@@ -643,7 +650,7 @@ void PlotPropPath(
 						if (next_y > y) {
 							/* Look ahead: only delta-h is needed at the next anchor. */
 							const float saved_elev0 = elev[0];
-							elev[0] = next_y - 1;
+							elev[0] = next_y;
 							segment_end_dh = ITM_delta_h_fast(itm_ctx, destination.alt, elev, &ray_ctx);
 							elev[0] = saved_elev0;
 							interp_segment_active = true;
@@ -665,8 +672,8 @@ void PlotPropPath(
 				}
 			} else {
 				loss = computeLoss(prop_model, source.alt, destination.alt,
-				                   path.elevation[y] + destination.alt, distance,
-				                   mode, errnum);
+				                   source.alt + path.elevation[0] - path.elevation[y],
+				                   distance, mode, errnum);
 			}
 
 			if (knifeedge && prop_model > 1) {
